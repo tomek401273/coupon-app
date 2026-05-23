@@ -1,0 +1,115 @@
+databaseChangeLog:
+  - changeSet:
+      id: 001-create-coupons
+      author: coupon-app
+      changes:
+        - createTable:
+            tableName: coupons
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_coupons
+              - column:
+                  name: code
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: country
+                  type: varchar(2)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: max_uses
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: current_uses
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: now()
+                  constraints:
+                    nullable: false
+        - sql:
+            sql: ALTER TABLE coupons ADD CONSTRAINT ck_coupons_max_uses_positive CHECK (max_uses > 0)
+        - sql:
+            sql: ALTER TABLE coupons ADD CONSTRAINT ck_coupons_current_uses_nonnegative CHECK (current_uses >= 0)
+        - sql:
+            sql: ALTER TABLE coupons ADD CONSTRAINT ck_coupons_current_uses_within_max CHECK (current_uses <= max_uses)
+      rollback:
+        - dropTable:
+            tableName: coupons
+
+  - changeSet:
+      id: 002-coupons-code-unique-index
+      author: coupon-app
+      comment: >-
+        Case-insensitive uniqueness of coupon codes. A functional index on
+        lower(code) cannot be expressed in the Liquibase DSL, so raw SQL is used.
+      changes:
+        - sql:
+            sql: CREATE UNIQUE INDEX ux_coupons_code_lower ON coupons (lower(code))
+      rollback:
+        - sql:
+            sql: DROP INDEX ux_coupons_code_lower
+
+  - changeSet:
+      id: 003-create-coupon-redemptions
+      author: coupon-app
+      changes:
+        - createTable:
+            tableName: coupon_redemptions
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_coupon_redemptions
+              - column:
+                  name: coupon_id
+                  type: bigint
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_redemptions_coupon
+                    references: coupons(id)
+              - column:
+                  name: user_id
+                  type: varchar(128)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: country
+                  type: varchar(2)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: redeemed_at
+                  type: timestamptz
+                  defaultValueComputed: now()
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: coupon_redemptions
+            columnNames: coupon_id, user_id
+            constraintName: ux_redemptions_coupon_user
+        - createIndex:
+            tableName: coupon_redemptions
+            indexName: ix_redemptions_coupon_id
+            columns:
+              - column:
+                  name: coupon_id
+      rollback:
+        - dropTable:
+            tableName: coupon_redemptions

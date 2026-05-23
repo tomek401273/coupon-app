@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:16
+    container_name: coupon-db
+    environment:
+      POSTGRES_DB: coupon
+      POSTGRES_USER: coupon
+      POSTGRES_PASSWORD: coupon
+    ports:
+      - "5432:5432"
+    volumes:
+      - coupon-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U coupon -d coupon"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  coupon-db-data:

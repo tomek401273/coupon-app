@@ -1,0 +1,30 @@
+spring:
+  application:
+    name: coupon-app
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/coupon}
+    username: ${SPRING_DATASOURCE_USERNAME:coupon}
+    password: ${SPRING_DATASOURCE_PASSWORD:coupon}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+
+coupon:
+  geo:
+    base-url: ${COUPON_GEO_BASE_URL:http://ip-api.com}
+    connect-timeout: 2s
+    read-timeout: 2s
+    # Country returned for loopback/private IPs or when the geolocation
+    # lookup fails, so local development and demos still work.
+    fallback-country: ${COUPON_GEO_FALLBACK_COUNTRY:PL}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
