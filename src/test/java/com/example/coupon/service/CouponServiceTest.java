@@ -17,7 +17,6 @@ import com.example.coupon.domain.exception.CouponAlreadyUsedException;
 import com.example.coupon.domain.exception.CouponExhaustedException;
 import com.example.coupon.domain.exception.CouponNotFoundException;
 import com.example.coupon.domain.exception.DuplicateCouponCodeException;
-import com.example.coupon.geo.GeoLocationService;
 import com.example.coupon.repository.CouponRedemptionRepository;
 import com.example.coupon.repository.CouponRepository;
 import java.util.Optional;
@@ -33,7 +32,6 @@ class CouponServiceTest {
 
   @Mock private CouponRepository couponRepository;
   @Mock private CouponRedemptionRepository redemptionRepository;
-  @Mock private GeoLocationService geoLocationService;
 
   @InjectMocks private CouponService couponService;
 
@@ -60,11 +58,12 @@ class CouponServiceTest {
   void shouldRedeemWhenAllChecksPass() {
     Coupon coupon = couponWith(1L, "WIOSNA", "PL");
     when(couponRepository.findByCodeIgnoreCase("wiosna")).thenReturn(Optional.of(coupon));
-    when(geoLocationService.resolveCountry("1.2.3.4")).thenReturn("PL");
+    when(redemptionRepository.saveAndFlush(any(CouponRedemption.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
     when(couponRepository.incrementUsageIfAvailable(1L)).thenReturn(1);
     when(couponRepository.findById(1L)).thenReturn(Optional.of(coupon));
 
-    Coupon result = couponService.redeem("wiosna", "user-1", "1.2.3.4");
+    Coupon result = couponService.redeem("wiosna", "user-1", "PL");
 
     assertThat(result).isSameAs(coupon);
     verify(redemptionRepository).saveAndFlush(any(CouponRedemption.class));
@@ -75,7 +74,7 @@ class CouponServiceTest {
   void shouldThrowWhenCouponNotFound() {
     when(couponRepository.findByCodeIgnoreCase(anyString())).thenReturn(Optional.empty());
 
-    assertThatThrownBy(() -> couponService.redeem("nope", "user-1", "1.2.3.4"))
+    assertThatThrownBy(() -> couponService.redeem("nope", "user-1", "PL"))
         .isInstanceOf(CouponNotFoundException.class);
     verify(redemptionRepository, never()).saveAndFlush(any());
   }
@@ -84,9 +83,8 @@ class CouponServiceTest {
   void shouldThrowWhenCountryNotAllowed() {
     Coupon coupon = couponWith(1L, "WIOSNA", "PL");
     when(couponRepository.findByCodeIgnoreCase("WIOSNA")).thenReturn(Optional.of(coupon));
-    when(geoLocationService.resolveCountry("1.2.3.4")).thenReturn("DE");
 
-    assertThatThrownBy(() -> couponService.redeem("WIOSNA", "user-1", "1.2.3.4"))
+    assertThatThrownBy(() -> couponService.redeem("WIOSNA", "user-1", "DE"))
         .isInstanceOf(CountryNotAllowedException.class);
     verify(couponRepository, never()).incrementUsageIfAvailable(anyLong());
   }
@@ -95,11 +93,10 @@ class CouponServiceTest {
   void shouldThrowWhenUserAlreadyRedeemed() {
     Coupon coupon = couponWith(1L, "WIOSNA", "PL");
     when(couponRepository.findByCodeIgnoreCase("WIOSNA")).thenReturn(Optional.of(coupon));
-    when(geoLocationService.resolveCountry("1.2.3.4")).thenReturn("PL");
     when(redemptionRepository.saveAndFlush(any(CouponRedemption.class)))
         .thenThrow(new DataIntegrityViolationException("unique (coupon_id, user_id)"));
 
-    assertThatThrownBy(() -> couponService.redeem("WIOSNA", "user-1", "1.2.3.4"))
+    assertThatThrownBy(() -> couponService.redeem("WIOSNA", "user-1", "PL"))
         .isInstanceOf(CouponAlreadyUsedException.class);
     verify(couponRepository, never()).incrementUsageIfAvailable(anyLong());
   }
@@ -108,10 +105,9 @@ class CouponServiceTest {
   void shouldThrowWhenExhausted() {
     Coupon coupon = couponWith(1L, "WIOSNA", "PL");
     when(couponRepository.findByCodeIgnoreCase("WIOSNA")).thenReturn(Optional.of(coupon));
-    when(geoLocationService.resolveCountry("1.2.3.4")).thenReturn("PL");
     when(couponRepository.incrementUsageIfAvailable(1L)).thenReturn(0);
 
-    assertThatThrownBy(() -> couponService.redeem("WIOSNA", "user-1", "1.2.3.4"))
+    assertThatThrownBy(() -> couponService.redeem("WIOSNA", "user-1", "PL"))
         .isInstanceOf(CouponExhaustedException.class);
   }
 

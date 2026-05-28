@@ -5,7 +5,12 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "coupon.geo")
 public record CouponGeoProperties(
-    String baseUrl, Duration connectTimeout, Duration readTimeout, String fallbackCountry) {
+    String baseUrl,
+    Duration connectTimeout,
+    Duration readTimeout,
+    String fallbackCountry,
+    Duration cacheTtl,
+    Long cacheMaxSize) {
 
   public CouponGeoProperties {
     if (connectTimeout == null) {
@@ -13,6 +18,12 @@ public record CouponGeoProperties(
     }
     if (readTimeout == null) {
       readTimeout = Duration.ofSeconds(2);
+    }
+    if (cacheTtl == null) {
+      cacheTtl = Duration.ofHours(24);
+    }
+    if (cacheMaxSize == null) {
+      cacheMaxSize = 10_000L;
     }
   }
 }

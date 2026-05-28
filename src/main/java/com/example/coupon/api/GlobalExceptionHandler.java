@@ -6,6 +6,8 @@ import com.example.coupon.domain.exception.CouponExhaustedException;
 import com.example.coupon.domain.exception.CouponNotFoundException;
 import com.example.coupon.domain.exception.DuplicateCouponCodeException;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -19,6 +21,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
+
+  private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
   @ExceptionHandler(CouponNotFoundException.class)
   ProblemDetail handleNotFound(CouponNotFoundException ex) {
@@ -65,6 +69,19 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             .toList();
     body.setProperty("errors", errors);
     return ResponseEntity.badRequest().body(body);
+  }
+
+  // Catch-all for anything not mapped above (e.g. an unexpected RuntimeException),
+  // so even unforeseen failures stay within the RFC 7807 contract. The exception is
+  // logged server-side for diagnosis, but its message is never exposed to the caller.
+  @ExceptionHandler(Exception.class)
+  ProblemDetail handleUnexpected(Exception ex) {
+    log.error("Unexpected error handling request", ex);
+    return problem(
+        HttpStatus.INTERNAL_SERVER_ERROR,
+        "Internal server error",
+        "An unexpected error occurred",
+        "INTERNAL_ERROR");
   }
 
   private static ProblemDetail problem(

@@ -7,11 +7,16 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
 @Entity
 @Table(name = "coupon_redemptions")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED) // for JPA
 public class CouponRedemption {
 
   @Id
@@ -31,33 +36,9 @@ public class CouponRedemption {
   @Column(name = "redeemed_at", nullable = false, updatable = false, insertable = false)
   private Instant redeemedAt;
 
-  protected CouponRedemption() {
-    // for JPA
-  }
-
   public CouponRedemption(Long couponId, String userId, String country) {
     this.couponId = couponId;
     this.userId = userId;
     this.country = country;
-  }
-
-  public Long getId() {
-    return id;
-  }
-
-  public Long getCouponId() {
-    return couponId;
-  }
-
-  public String getUserId() {
-    return userId;
-  }
-
-  public String getCountry() {
-    return country;
-  }
-
-  public Instant getRedeemedAt() {
-    return redeemedAt;
   }
 }

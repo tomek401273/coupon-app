@@ -1,5 +1,9 @@
 package com.example.coupon;
 
+import com.example.coupon.repository.CouponRedemptionRepository;
+import com.example.coupon.repository.CouponRepository;
+import org.junit.jupiter.api.AfterEach;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -16,5 +20,17 @@ public abstract class AbstractIntegrationTest {
 
   static {
     POSTGRES.start();
+  }
+
+  @Autowired private CouponRedemptionRepository redemptionRepository;
+  @Autowired private CouponRepository couponRepository;
+
+  // Runs after every test in every subclass, even when the test throws, so each
+  // test leaves the shared database empty for the next one. Children first (FK),
+  // then parents.
+  @AfterEach
+  void cleanDatabase() {
+    redemptionRepository.deleteAll();
+    couponRepository.deleteAll();
   }
 }

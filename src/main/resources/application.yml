@@ -24,7 +24,45 @@ coupon:
     # Country returned for loopback/private IPs or when the geolocation
     # lookup fails, so local development and demos still work.
     fallback-country: ${COUPON_GEO_FALLBACK_COUNTRY:PL}
+    # Bounded, TTL'd cache of authoritative IP -> country lookups. Only
+    # successful resolutions are cached (never the fallback), so repeat
+    # lookups for the same IP skip the rate-limited provider.
+    cache-ttl: ${COUPON_GEO_CACHE_TTL:24h}
+    cache-max-size: ${COUPON_GEO_CACHE_MAX_SIZE:10000}
 
 springdoc:
+  # API-first: the hand-authored contract is the source of truth and is served
+  # as a static resource. Disable the code-derived /v3/api-docs and point Swagger
+  # UI straight at the contract so the docs cannot drift from it.
+  api-docs:
+    enabled: false
   swagger-ui:
     path: /swagger-ui.html
+    url: /openapi/coupon-api.yaml
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when_authorized
+  health:
+    circuitbreakers:
+      enabled: true
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      geo:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+        register-health-indicator: true

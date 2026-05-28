@@ -29,8 +29,6 @@ class CouponApiIT extends AbstractIntegrationTest {
 
   @BeforeEach
   void setUp() {
-    redemptionRepository.deleteAll();
-    couponRepository.deleteAll();
     when(geoLocationService.resolveCountry(anyString())).thenReturn("PL");
   }
 
@@ -40,12 +38,17 @@ class CouponApiIT extends AbstractIntegrationTest {
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
     assertThat(response.getBody()).isNotNull();
-    assertThat(response.getBody().code()).isEqualTo("WIOSNA");
-    assertThat(response.getBody().country()).isEqualTo("PL");
-    assertThat(response.getBody().maxUses()).isEqualTo(5);
-    assertThat(response.getBody().currentUses()).isZero();
-    assertThat(response.getBody().createdAt()).isNotNull();
+    assertThat(response.getBody().getCode()).isEqualTo("WIOSNA");
+    assertThat(response.getBody().getCountry()).isEqualTo("PL");
+    assertThat(response.getBody().getMaxUses()).isEqualTo(5);
+    assertThat(response.getBody().getCurrentUses()).isZero();
+    assertThat(response.getBody().getCreatedAt()).isNotNull();
     assertThat(response.getHeaders().getLocation()).isNotNull();
+
+    var persisted = couponRepository.findByCodeIgnoreCase("WIOSNA").orElseThrow();
+    assertThat(persisted.getCountry()).isEqualTo("PL");
+    assertThat(persisted.getMaxUses()).isEqualTo(5);
+    assertThat(persisted.getCurrentUses()).isZero();
   }
 
   @Test
@@ -58,6 +61,8 @@ class CouponApiIT extends AbstractIntegrationTest {
 
     assertThat(duplicate.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
     assertThat(duplicate.getBody()).contains("DUPLICATE_CODE");
+
+    assertThat(couponRepository.count()).isEqualTo(1);
   }
 
   @Test
@@ -68,8 +73,27 @@ class CouponApiIT extends AbstractIntegrationTest {
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
     assertThat(response.getBody()).isNotNull();
-    assertThat(response.getBody().currentUses()).isEqualTo(1);
-    assertThat(response.getBody().remainingUses()).isEqualTo(4);
+    assertThat(response.getBody().getCurrentUses()).isEqualTo(1);
+    assertThat(response.getBody().getRemainingUses()).isEqualTo(4);
+
+    var couponId = couponRepository.findByCodeIgnoreCase("WIOSNA").orElseThrow().getId();
+    assertThat(redemptionRepository.existsByCouponIdAndUserId(couponId, "user-1")).isTrue();
+  }
+
+  @Test
+  void shouldListCouponsFilteredByCountryWithPagination() {
+    createCoupon("PL-1", "PL", 5);
+    createCoupon("PL-2", "PL", 5);
+    createCoupon("DE-1", "DE", 5);
+
+    ResponseEntity<String> response =
+        rest.getForEntity("/api/v1/coupons?country=PL&page=0&size=1", String.class);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(response.getBody())
+        .contains("\"totalElements\":2", "\"totalPages\":2", "\"size\":1");
+
+    assertThat(couponRepository.count()).isEqualTo(3);
   }
 
   @Test
@@ -78,6 +102,8 @@ class CouponApiIT extends AbstractIntegrationTest {
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     assertThat(response.getBody()).contains("COUPON_NOT_FOUND");
+
+    assertThat(redemptionRepository.count()).isZero();
   }
 
   @Test
@@ -89,6 +115,10 @@ class CouponApiIT extends AbstractIntegrationTest {
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     assertThat(response.getBody()).contains("COUNTRY_NOT_ALLOWED");
+
+    var coupon = couponRepository.findByCodeIgnoreCase("WIOSNA").orElseThrow();
+    assertThat(coupon.getCurrentUses()).isZero();
+    assertThat(redemptionRepository.existsByCouponIdAndUserId(coupon.getId(), "user-1")).isFalse();
   }
 
   @Test
@@ -100,6 +130,10 @@ class CouponApiIT extends AbstractIntegrationTest {
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
     assertThat(response.getBody()).contains("COUPON_EXHAUSTED");
+
+    var coupon = couponRepository.findByCodeIgnoreCase("WIOSNA").orElseThrow();
+    assertThat(coupon.getCurrentUses()).isEqualTo(1);
+    assertThat(redemptionRepository.existsByCouponIdAndUserId(coupon.getId(), "user-2")).isFalse();
   }
 
   @Test
@@ -111,6 +145,10 @@ class CouponApiIT extends AbstractIntegrationTest {
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
     assertThat(response.getBody()).contains("COUPON_ALREADY_USED");
+
+    var coupon = couponRepository.findByCodeIgnoreCase("WIOSNA").orElseThrow();
+    assertThat(coupon.getCurrentUses()).isEqualTo(1);
+    assertThat(redemptionRepository.count()).isEqualTo(1);
   }
 
   private ResponseEntity<CouponResponse> createCoupon(String code, String country, int maxUses) {

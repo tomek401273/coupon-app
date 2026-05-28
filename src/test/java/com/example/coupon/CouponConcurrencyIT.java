@@ -37,8 +37,6 @@ class CouponConcurrencyIT extends AbstractIntegrationTest {
 
   @BeforeEach
   void setUp() {
-    redemptionRepository.deleteAll();
-    couponRepository.deleteAll();
     when(geoLocationService.resolveCountry(anyString())).thenReturn("PL");
   }
 

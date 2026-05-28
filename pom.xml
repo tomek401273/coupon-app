@@ -20,13 +20,20 @@
     <properties>
         <java.version>21</java.version>
         <springdoc.version>2.7.0</springdoc.version>
+        <resilience4j.version>2.3.0</resilience4j.version>
         <spotless.version>2.43.0</spotless.version>
         <google-java-format.version>1.28.0</google-java-format.version>
+        <openapi-generator.version>7.10.0</openapi-generator.version>
+        <!-- Override Spring Boot's managed Lombok (1.18.36) with a build that
+             supports newer JDKs (this project also builds on JDK 25). -->
+        <lombok.version>1.18.44</lombok.version>
         <!-- JVM args for the test runners. ByteBuddy's experimental flag lets
-             Hibernate run on JDKs newer than it officially supports. Override
-             this property to add e.g. -Dapi.version=1.44 when Testcontainers
-             must talk to a very new Docker daemon. -->
-        <test.argLine>-Dnet.bytebuddy.experimental=true</test.argLine>
+             Hibernate run on JDKs newer than it officially supports.
+             -Dapi.version pins the Docker Engine API version docker-java sends:
+             its built-in default (1.32) is rejected by modern daemons whose
+             minimum is 1.40+. 1.40 (Docker 19.03+) is the broadest safe floor.
+             Override this property if your daemon needs a different version. -->
+        <test.argLine>-Dnet.bytebuddy.experimental=true -Dapi.version=1.40</test.argLine>
     </properties>
 
     <dependencies>
@@ -41,6 +48,29 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.resilience4j</groupId>
+            <artifactId>resilience4j-spring-boot3</artifactId>
+            <version>${resilience4j.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-aop</artifactId>
+        </dependency>
+        <!-- In-process cache for IP -> country lookups (bounded + TTL). -->
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <optional>true</optional>
         </dependency>
 
         <dependency>
@@ -79,6 +109,12 @@
             <artifactId>postgresql</artifactId>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>org.wiremock</groupId>
+            <artifactId>wiremock-standalone</artifactId>
+            <version>3.9.2</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -86,6 +122,79 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>
+                    <excludes>
+                        <exclude>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok</artifactId>
+                        </exclude>
+                    </excludes>
+                </configuration>
+            </plugin>
+
+            <!-- Lombok must be listed as an annotation processor explicitly: since
+                 JDK 23 javac no longer discovers processors from the classpath by
+                 default, and this project also builds on newer JDKs. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok</artifactId>
+                            <version>${lombok.version}</version>
+                        </path>
+                    </annotationProcessorPaths>
+                </configuration>
+            </plugin>
+
+            <!-- API-first: the OpenAPI contract is the single source of truth.
+                 Both the Spring server API interface and the request/response DTOs
+                 (com.example.coupon.api.dto) are generated from it. Custom validation
+                 that OpenAPI cannot express (@NotBlank, @IsoCountryCode) is re-attached
+                 to generated fields via x-field-extra-annotation in the spec. ProblemDetail
+                 is mapped to Spring's type instead of being generated. Domain<->DTO
+                 mapping lives in CouponDtoMapper since generated POJOs carry no logic. -->
+            <plugin>
+                <groupId>org.openapitools</groupId>
+                <artifactId>openapi-generator-maven-plugin</artifactId>
+                <version>${openapi-generator.version}</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>generate</goal>
+                        </goals>
+                        <configuration>
+                            <inputSpec>${project.basedir}/src/main/resources/static/openapi/coupon-api.yaml</inputSpec>
+                            <generatorName>spring</generatorName>
+                            <apiPackage>com.example.coupon.api.generated</apiPackage>
+                            <modelPackage>com.example.coupon.api.dto</modelPackage>
+                            <generateModels>true</generateModels>
+                            <generateApiTests>false</generateApiTests>
+                            <generateApiDocumentation>false</generateApiDocumentation>
+                            <generateModelTests>false</generateModelTests>
+                            <generateModelDocumentation>false</generateModelDocumentation>
+                            <generateSupportingFiles>false</generateSupportingFiles>
+                            <importMappings>
+                                <importMapping>ProblemDetail=org.springframework.http.ProblemDetail</importMapping>
+                            </importMappings>
+                            <schemaMappings>
+                                <schemaMapping>ProblemDetail=org.springframework.http.ProblemDetail</schemaMapping>
+                            </schemaMappings>
+                            <configOptions>
+                                <interfaceOnly>true</interfaceOnly>
+                                <useSpringBoot3>true</useSpringBoot3>
+                                <useTags>true</useTags>
+                                <useBeanValidation>true</useBeanValidation>
+                                <useResponseEntity>true</useResponseEntity>
+                                <openApiNullable>false</openApiNullable>
+                                <documentationProvider>none</documentationProvider>
+                                <skipDefaultInterface>true</skipDefaultInterface>
+                            </configOptions>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
 
             <plugin>
@@ -124,6 +233,25 @@
                         <importOrder/>
                     </java>
                 </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>0.8.12</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>
