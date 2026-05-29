@@ -36,7 +36,7 @@ Endpoints:
 Requires only Docker. Starts PostgreSQL and the app together:
 
 ```bash
-docker-compose up --build
+docker compose up --build
 ```
 
 The API is then available at `http://localhost:8080`, with interactive docs at
@@ -45,7 +45,7 @@ The API is then available at `http://localhost:8080`, with interactive docs at
 Stop and remove containers:
 
 ```bash
-docker-compose down
+docker compose down
 ```
 
 ### Option B — app from source, PostgreSQL in Docker
@@ -54,7 +54,7 @@ Requires Docker and JDK 21+.
 
 ```bash
 # 1. Start only PostgreSQL
-docker-compose up -d db
+docker compose up -d db
 
 # 2. Run the service from source
 ./mvnw spring-boot:run

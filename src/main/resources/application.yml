@@ -31,11 +31,13 @@ coupon:
     cache-max-size: ${COUPON_GEO_CACHE_MAX_SIZE:10000}
 
 springdoc:
-  # API-first: the hand-authored contract is the source of truth and is served
-  # as a static resource. Disable the code-derived /v3/api-docs and point Swagger
-  # UI straight at the contract so the docs cannot drift from it.
+  # API-first: the hand-authored contract is the source of truth, served as a
+  # static resource. Swagger UI is pointed straight at that contract via
+  # swagger-ui.url, so it never renders the code-derived spec. api-docs stays
+  # enabled because springdoc ties Swagger UI to it — disabling api-docs would
+  # switch off the UI entirely.
   api-docs:
-    enabled: false
+    enabled: true
   swagger-ui:
     path: /swagger-ui.html
     url: /openapi/coupon-api.yaml
